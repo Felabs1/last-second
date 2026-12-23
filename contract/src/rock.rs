@@ -30,13 +30,15 @@ impl Noise {
 
 /// `wide` and `calm_wide`: no part of the face is further out than this. The second holds on the smooth side.
 /// `turn`, `calm_turn` and `drop`: the most the face can move in or out for each radian round it and each metre down it.
+/// `i` and `j`: the first and last squares of 42 metres it can matter in, with six metres to spare.
 /// They follow from the formula in `radius`: noise stays within 1 and never climbs faster than 3 for each step of 1.
-pub struct Tower { x: F, z: F, r: F, wall: F, cap: F, k: i32, rough: F, calm: F, top: F, wide: F, calm_wide: F, turn: F, calm_turn: F, drop: F }
+pub struct Tower { x: F, z: F, r: F, wall: F, cap: F, k: i32, rough: F, calm: F, top: F, wide: F, calm_wide: F, turn: F, calm_turn: F, drop: F, i: (i32, i32), j: (i32, i32) }
 impl Tower {
     pub fn new(v: [F; 8]) -> Self {
-        let [x, z, r, wall, cap, k, rough, calm] = v; let q = r * rough;
-        Tower { x, z, r, wall, cap, k: k.floor(), rough, calm, top: wall + cap * c!(1.42) + c!(6.0),
-            wide: r * c!(1.05) + c!(2.05) * q + c!(2.3), calm_wide: r * c!(1.05) + c!(0.5125) * q + c!(2.3),
+        let [x, z, r, wall, cap, k, rough, calm] = v; let q = r * rough; let wide = r * c!(1.05) + c!(2.05) * q + c!(2.3);
+        let squares = |v: F| (((v - wide - c!(48.0)) / c!(42.0)).floor(), ((v + wide + c!(6.0)) / c!(42.0)).floor());
+        Tower { i: squares(x), j: squares(z), wide, x, z, r, wall, cap, k: k.floor(), rough, calm, top: wall + cap * c!(1.42) + c!(6.0),
+            calm_wide: r * c!(1.05) + c!(0.5125) * q + c!(2.3),
             turn: q * c!(19.6) + c!(57.5), calm_turn: q * c!(4.3) + c!(57.5), drop: r * c!(0.34) / wall + q * c!(0.041) + c!(0.46) }
     }
 }
@@ -96,9 +98,8 @@ impl<'a> Rock<'a> {
     /// Called whenever you enter another square of 42 metres.
     pub fn enter(&mut self, i: i32, j: i32) {
         if let Kind::Sea { towers } = self.kind {
-            let within = |v: F, k: i32, w: F| (F::int(k * 42) - c!(6.0)).lt(v + w) && (v - w).lt(F::int(k * 42 + 42) + c!(6.0));
             self.free = [Free::NOT; 3];
-            self.close.clear(); self.close.extend(towers.iter().filter(|t| within(t.x, i, t.wide) && within(t.z, j, t.wide)));
+            self.close.clear(); self.close.extend(towers.iter().filter(|t| t.i.0 <= i && i <= t.i.1 && t.j.0 <= j && j <= t.j.1));
         }
     }
     /// Whether opening above rock always counts as landing on it.

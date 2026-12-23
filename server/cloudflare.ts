@@ -25,7 +25,7 @@ export class Home {
     this.races = new Races(db, new Referee(env.REFEREE, k, env.STELLAR_RPC), undefined, { set: due => void state.storage.setAlarm(due), stop() {} });
     this.api = new Api(new Scores(db), this.races);
   }
-  fetch(req: Request) { return this.api.handle(req, req.headers.get('cf-connecting-ip') ?? ''); }
+  fetch(req: Request) { this.races.nudge(); return this.api.handle(req, req.headers.get('cf-connecting-ip') ?? ''); }
   /** One step each time it rings, because one run may only make so many calls. It sets itself again if there is more. */
   alarm() { return this.races.work(1); }
 }

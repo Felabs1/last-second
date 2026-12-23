@@ -15,7 +15,7 @@ fn cost(place: u32) {
         if (r.ticks, r.alive, r.landed, r.roof, r.ring, r.time, r.height, r.x, r.y, r.z) != (p[5].parse().unwrap(), p[6] == "1", p[7] == "1", p[8] == "1", p[9].parse().unwrap(), b(10), b(11), b(12), b(13), b(14)) { bad += 1; }
         if f64::from_bits(r.height) <= 36.0 { rows.push((lv, p[1].into(), r.ticks, env.cost_estimate().budget().cpu_instruction_cost())); }
     }
-    for l in place * 5 + 1..=place * 5 + 5 { let worst: Vec<String> = ["Kofi", "Maya", "Dex", "wild", "hug"].iter().filter_map(|w| rows.iter().filter(|r| r.0 == l && r.1 == *w).max_by_key(|r| r.3).map(|r| format!("{w} {:.0}M in {} ticks", r.3 as f64 / 1e6, r.2))).collect(); println!("level {l}: {}", worst.join(", ")); }
+    for l in place * 5 + 1..=place * 5 + 5 { let worst: Vec<String> = ["Kofi", "Maya", "Dex", "wild", "hug", "straight"].iter().filter_map(|w| rows.iter().filter(|r| r.0 == l && r.1 == *w).max_by_key(|r| r.3).map(|r| format!("{w} {:.0}M in {} ticks", r.3 as f64 / 1e6, r.2))).collect(); println!("level {l}: {}", worst.join(", ")); }
     let most = rows.iter().map(|r| r.3).max().unwrap(); println!("{n} jumps, {bad} different, dearest {:.0}M", most as f64 / 1e6); assert_eq!(bad, 0); assert!(most + RACE < LIMIT, "a jump that Stellar would refuse: {most}");
 }
 #[test] fn city() { cost(0); }

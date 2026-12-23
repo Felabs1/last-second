@@ -17,6 +17,9 @@ PLACES.forEach(({name,levels})=>levels.forEach((l,i)=>{const c=makeCity(l);lines
   // Rock: come down like a bot, then lean on the walls under the parachute.
   if(name!=='City')for(let s=0;s<24;s++){const r=rng(s*31+i), b=makeBots(c,s+20,i)[s%3].rec, p=new Playback(c,{moves:b.moves,pull:null}), sim=p.sim, pull=18+r()*22; let inp={sx:0,sz:0,dive:false};
     while(sim.phase==='falling'&&sim.y>pull)p.step(); while(!sim.landed&&sim.phase!=='crashed'&&sim.tick<7200){if(sim.tick%90===0||!inp.sx)inp={sx:r()<.5?-1:1,sz:(r()-.5)*2,dive:false};sim.step(inp,sim.phase==='falling'?r():null)} jumps.push(['hug',sim.rec]);}
+  // Keys only, straight ahead and back: down the exact line between two squares of the map, where most people fly.
+  for(let s=0;s<16;s++){const r=rng(s*53+i), sim=new Sim(c), pull=9+r()*27, home=s%4===0?0:(r()-.5)*(s%2?24:120); let inp={sx:0,sz:0,dive:false};
+    while(!sim.landed&&sim.phase!=='crashed'&&sim.tick<7200){if(sim.tick%12===0){const off=home-sim.z-sim.vz*.6;inp={sx:0,sz:Math.abs(off)<2?0:Math.sign(off),dive:s%3===1&&sim.y>200};}sim.step(inp,sim.phase==='falling'&&sim.y<pull?r():null)} jumps.push(['straight',sim.rec]);}
   for(const [who,rec] of jumps){const s=replay(c,rec), {end}=settle(c,rec), how=s.phase==='crashed'?'crash':s.onRoof?'roof':s.landed?'street'+s.ring:'none'; seen[how]=(seen[how]??0)+1;
     lines.push(['J',who,Buffer.from(pack(rec).moves).toString('hex'),rec.pull?rec.pull[0]:NO_PULL,rec.pull?bits(rec.pull[1]):'0',s.tick,s.phase==='crashed'?0:1,s.landed?1:0,s.onRoof?1:0,s.ring,bits(s.landT),bits(s.height??0),bits(s.x),bits(s.y),bits(s.z),end.time===null?0:1,bits(end.time??0),end.off].join(' '))}
 }));

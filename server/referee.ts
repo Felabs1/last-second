@@ -6,7 +6,7 @@ import { bytes, type Packed } from '../src/duel';
 const PASSPHRASE = Networks.TESTNET, RPC = 'https://soroban-testnet.stellar.org';
 const MAX_FEE = 5_000_000n; // half a test XLM; a jump costs about a hundredth of that
 
-const BAD_SIGNATURE = -1;
+const BAD_SIGNATURE = -1, TOO_MUCH = -2; // not the contract's own words, but just as final
 /** The contract said no, and will say no again. */
 export class Refused extends Error { constructor(readonly code: number) { super(`contract error ${code}`); } }
 export type Winner = 'a' | 'b' | 'tie' | null;
@@ -33,7 +33,7 @@ const jump = (p: Packed) => [raw(p.moves), u32(p.pullTick), u64(p.pull)];
 export class Referee implements Judge {
   private domains = new Map<string, Uint8Array>(); private server: rpc.Server; private payer: Keypair;
   constructor(readonly contract: string, secret: string, url = RPC) {
-    this.server = new rpc.Server(url);
+    this.server = new rpc.Server(url, { timeout: 15_000 }); // a call that never comes back would hold up every race
     this.payer = Keypair.fromSecret(secret);
   }
   domainOf(contract: string) {
@@ -60,7 +60,7 @@ export class Referee implements Judge {
   }
   private async call(contract: string, method: string, args: xdr.ScVal[], sent: (tx: string) => void) {
     const plain = await this.build(contract, method, args), sim = await this.server.simulateTransaction(plain);
-    if (rpc.Api.isSimulationError(sim)) { const code = refusal(sim.error); if (code) throw new Refused(code); if (/Error\(Crypto/.test(sim.error)) throw new Refused(BAD_SIGNATURE); throw new Error(sim.error.slice(0, 300)); }
+    if (rpc.Api.isSimulationError(sim)) { const code = refusal(sim.error); if (code) throw new Refused(code); if (/Error\(Crypto/.test(sim.error)) throw new Refused(BAD_SIGNATURE); if (/Error\(Budget/.test(sim.error)) throw new Refused(TOO_MUCH); throw new Error(sim.error.slice(0, 300)); }
     const tx = rpc.assembleTransaction(plain, sim).build(); if (BigInt(tx.fee) > MAX_FEE) throw new Error(`fee of ${tx.fee} is too high`);
     tx.sign(this.payer); const id = Buffer.from(tx.hash()).toString('hex'); sent(id);
     const got = await this.server.sendTransaction(tx); if (got.status !== 'PENDING' && got.status !== 'DUPLICATE') throw new Error(`not taken: ${got.status}`);

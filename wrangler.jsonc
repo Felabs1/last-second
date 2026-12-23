@@ -11,6 +11,6 @@
   "assets": { "directory": "./dist", "run_worker_first": ["/api/*"] },
   "durable_objects": { "bindings": [{ "name": "HOME", "class_name": "Home" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Home"] }],
-  "vars": { "REFEREE": "CDPXVFZGBHB2ICH6AEZJY6PMZ4WGISSRWHDOF6TXI6QRPCAPWCBT4EBM" },
+  "vars": { "REFEREE": "CCZEFRUHS4VH4L2SAIYZRHFJ6DB5PO7RUJVEA4XREPX5H3VN52LSZLDR" },
   "observability": { "enabled": true }
 }

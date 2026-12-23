@@ -35,6 +35,8 @@ const PAGE = 30, EXPLORER = 'https://stellar.expert/explorer/testnet/tx/';
 interface Row { code: string; id: string; contract: string; level: number; made: number; a_name: string; a_key: string; a_rec: string; a_end: string; nonce: string; invite: string; a_sig: string; b_name: string | null; b_key: string | null; b_try: string | null; b_at: number | null; link_sig: string | null; b_rec: string | null; b_end: string | null; b_sig: string | null; verdict: string | null; proof: string | null }
 type Kind = 'start' | 'accept' | 'answer' | 'check';
 interface Step { n: number; code: string; kind: Kind; tx: string | null; tries: number }
+/** When a running step is given up on, and how late one may be before that is odd. */
+const STUCK = 60_000, LATE = 8000;
 /** Steps whose turn it is: a race's steps go one after the other, and a later one may be due long before the one it waits for has worked. */
 const READY = "state = 'waiting' AND NOT EXISTS (SELECT 1 FROM steps e WHERE e.code = s.code AND e.state = 'waiting' AND e.n < s.n AND e.kind != 'check')";
 class No extends Error { constructor(readonly status: number, message: string) { super(message); } }
@@ -46,7 +48,7 @@ export interface Alarm { set(due: number, ring: () => void): void; stop(): void 
 export function timer(): Alarm { let t: ReturnType<typeof setTimeout> | undefined; return { set(due, ring) { clearTimeout(t); t = setTimeout(ring, Math.min(MINUTE, Math.max(0, due - Date.now()))); (t as { unref?(): void }).unref?.(); }, stop() { clearTimeout(t); } }; }
 
 export class Races {
-  private cities: City[] = []; private working = false; private closed = false;
+  private cities: City[] = []; private working = 0; private run = 0; private closed = false;
   constructor(private db: Db, private judge: Judge, private now = () => Date.now(), private alarm: Alarm | null = timer()) {
     db.exec(`CREATE TABLE IF NOT EXISTS races (code TEXT PRIMARY KEY, id TEXT UNIQUE, contract TEXT, level INTEGER, made INTEGER, a_name TEXT, a_key TEXT, a_rec TEXT, a_end TEXT, nonce TEXT, invite TEXT, a_sig TEXT,
       b_name TEXT, b_key TEXT, b_try TEXT, b_at INTEGER, link_sig TEXT, b_rec TEXT, b_end TEXT, b_sig TEXT, verdict TEXT, proof TEXT);
@@ -123,15 +125,25 @@ export class Races {
   private todo(code: string, kind: Kind, wait = 0) { this.db.prepare('INSERT INTO steps (code, kind, due) VALUES (?, ?, ?)').run(code, kind, this.now() + wait); this.wake(); }
   private next() { return this.db.prepare(`SELECT n, code, kind, tx, tries FROM steps s WHERE ${READY} AND due <= ? ORDER BY due, n LIMIT 1`).get(this.now()) as unknown as Step | undefined; }
   private wake() {
-    if (!this.alarm || this.working || this.closed) return;
+    if (!this.alarm || this.busy() || this.closed) return;
     const soon = this.db.prepare(`SELECT MIN(due) AS due FROM steps s WHERE ${READY}`).get()?.due; if (soon === null || soon === undefined) return;
     this.alarm.set(Number(soon), () => void this.work());
   }
+  /** A step that has gone quiet for too long no longer counts: whatever ran it may be gone for good, and nobody else would get a turn. */
+  private busy() { return this.working > 0 && this.now() - this.working < STUCK; }
+  /** Rings again if something should have been done by now and was not. */
+  nudge() {
+    if (this.busy() || this.closed) return;
+    const s = this.db.prepare(`SELECT code, kind, due FROM steps s WHERE ${READY} AND due < ? ORDER BY due LIMIT 1`).get(this.now() - LATE); if (!s) return;
+    console.warn(`Race ${s.code}: "${s.kind}" is ${Math.round((this.now() - Number(s.due)) / 1000)} s late, ${this.working ? 'the step before it never ended' : 'nothing rang'}`); this.wake();
+  }
   /** Does what is due, or only the first few steps of it. */
   async work(most = Infinity) {
-    if (this.working || this.closed) return; this.working = true; let s: Step | undefined;
-    while (!this.closed && most-- > 0 && (s = this.next())) await this.take(s);
-    this.working = false; if (this.closed) this.db.close(); else this.wake();
+    if (this.busy() || this.closed) return; const run = ++this.run; let s: Step | undefined;
+    try {
+      while (!this.closed && this.run === run && most-- > 0 && (s = this.next())) { this.working = this.now(); this.alarm?.set(this.working + STUCK, () => void this.work()); await this.take(s); }
+    } finally { if (this.run === run) this.working = 0; }
+    if (this.run !== run) return; if (this.closed) this.db.close(); else this.wake();
   }
   private async take(s: Step) {
     const r = this.find(s.code), sent = (tx: string) => { this.db.prepare('UPDATE steps SET tx = ? WHERE n = ?').run(s.tx = tx, s.n); };

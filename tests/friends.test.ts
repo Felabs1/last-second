@@ -73,6 +73,12 @@ describe('racing a friend', () => {
     const judge = new Pretend(), clock = { t: 1_800_000_000_000 }, rings: number[] = [], races = new Races(open(':memory:'), judge, () => clock.t, { set: due => { rings.push(due); }, stop() {} }), d = dare(judge.domain, 1, slow, me); judge.down = true;
     const { code } = races.start(d.body); races.accept(code, take(judge.domain, d.id, d.link, friend)); races.answer(code, land(judge.domain, d.id, fast, friend)); await races.work(1); expect(rings.at(-1)).toBeGreaterThan(clock.t); races.close();
   });
+  it('carries on when a step never comes back', async () => {
+    const judge = new Pretend(), clock = { t: 1_800_000_000_000 }, rings: number[] = [], races = new Races(open(':memory:'), judge, () => clock.t, { set: due => { rings.push(due); }, stop() {} }), d = dare(judge.domain, 1, slow, me); judge.next = hex(d.id);
+    const { code } = races.start(d.body), start = judge.start.bind(judge); judge.start = () => new Promise(() => {}); void races.work(1); expect(rings.at(-1)).toBeGreaterThan(clock.t); // it will be looked at again
+    races.accept(code, take(judge.domain, d.id, d.link, friend)); races.answer(code, land(judge.domain, d.id, fast, friend)); judge.start = start; await races.work(1); expect(judge.log).toEqual([]);
+    clock.t += 61_000; const before = rings.length; races.nudge(); expect(rings.length).toBe(before + 1); for (let i = 0; i < 3; i++) await races.work(1); expect(races.view(code)).toMatchObject({ checked: true }); races.close();
+  });
   it('plays on the very levels the contract has', () => {
     const kept = readFileSync('contract/data/jumps.txt', 'utf8').split('\n').filter(l => l.startsWith('L ')); expect(kept.length).toBe(RACES.length); RACES.forEach((l, k) => expect(level(makeCity(l)) === kept[k].slice(2), l.name).toBe(true));
   });

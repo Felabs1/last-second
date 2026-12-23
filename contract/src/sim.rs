@@ -160,6 +160,7 @@ impl<'a> Sim<'a> {
     fn look(&mut self) {
         if self.cell.0 != i32::MAX && self.cell_x.0.le(self.x) && self.x.lt(self.cell_x.1) && self.cell_z.0.le(self.z) && self.z.lt(self.cell_z.1) { return; }
         let (i, j) = ((self.x / c!(42.0)).floor(), (self.z / c!(42.0)).floor());
+        if self.cell == (i, j) { return; } // on the line between two squares, where people who fly straight stay all the way down
         // Keep clear of the very edge, where the division itself decides.
         let inner = |k: i32| (F::int(k * 42) + c!(0.001), F::int(k * 42 + 42) - c!(0.001));
         self.cell = (i, j); self.cell_x = inner(i); self.cell_z = inner(j);

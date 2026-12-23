@@ -12,13 +12,14 @@ import { dare, jump, key, land, take } from './friend';
 
 /** Stands in for the contract, and can be told to fail. */
 class Pretend implements Judge {
-  contract = 'C1'; domain = new Uint8Array(32).fill(7); log: string[] = []; at = new Map<string, Standing>(); down = false; swallow = false; says: Standing['winner'] = 'b'; next = '';
+  contract = 'C1'; get domain() { return this.domainOf(this.contract); } log: string[] = []; at = new Map<string, Standing>(); down = false; swallow = false; says: Standing['winner'] = 'b'; next = '';
   private async go(what: string, sent: (tx: string) => void, change: () => void) { if (this.down) throw new Error('unreachable'); this.log.push(what); sent('tx-' + what); change(); if (this.swallow) { this.swallow = false; throw new Error('lost the reply'); } }
   start(...a: Parameters<Judge['start']>) { if (this.at.has(this.next)) return Promise.reject(new Refused(4)); return this.go('start', a[7], () => this.at.set(this.next, { over: false, winner: null, friend: null, answered: false })); }
   accept(...a: Parameters<Judge['accept']>) { const r = this.at.get(a[1])!; return r.friend ? Promise.reject(new Refused(6)) : this.go('accept', a[4], () => { r.friend = a[2]; }); }
   answer(...a: Parameters<Judge['answer']>) { const r = this.at.get(a[1])!; return r.answered ? Promise.reject(new Refused(10)) : this.go('answer', a[4], () => Object.assign(r, { answered: true, over: true, winner: this.says })); }
   async read(_: string, id: string) { if (this.down) throw new Error('unreachable'); return this.at.get(id) ?? null; }
   async settled() { return null; }
+  domainOf(contract: string) { return new Uint8Array(32).fill(contract === 'C1' ? 7 : 8); }
 }
 const table = () => { const judge = new Pretend(), clock = { t: 1_800_000_000_000 }, races = new Races(open(':memory:'), judge, () => clock.t, null); return { judge, clock, races }; };
 const slow = jump(1, 0), fast = jump(1, 2), splat = jump(1, 0, false), me = key(), friend = key();
@@ -58,6 +59,19 @@ describe('racing a friend', () => {
     const { code } = races.start(d.body); races.accept(code, take(judge.domain, d.id, d.link, friend)); races.answer(code, land(judge.domain, d.id, fast, friend)); await races.work(); expect(judge.log).toEqual([]);
     judge.down = false; judge.swallow = true; for (let k = 0; k < 8; k++) { clock.t += 60_000; await races.work(); }
     expect(judge.log).toEqual(['start', 'accept', 'answer']); expect(races.view(code)).toMatchObject({ winner: 'b', checked: true }); races.close();
+  });
+  it('leaves a race with the referee it began with, even when a new one has come since', async () => {
+    const { judge, races } = table(), was = judge.domain, d = dare(was, 1, slow, me); judge.next = hex(d.id); const { code } = races.start(d.body); judge.contract = 'C2';
+    expect(races.view(code).domain).toBe(hex(was)); expect(races.rules().domain).toBe(hex(judge.domain)); expect(says(() => races.accept(code, take(judge.domain, d.id, d.link, friend)))).toBe('link');
+    races.accept(code, take(was, d.id, d.link, friend)); races.answer(code, land(was, d.id, fast, friend)); const seen: string[] = [], start = judge.start.bind(judge); judge.start = (...a) => { seen.push(a[0]); return start(...a); }; await races.work(); expect(seen).toEqual(['C1']); expect(races.view(code)).toMatchObject({ checked: true, failed: false }); races.close();
+  });
+  it('says so when the referee turns something down for good', async () => {
+    const { judge, races } = table(), d = dare(judge.domain, 1, slow, me); judge.next = hex(d.id); judge.accept = () => Promise.reject(new Refused(-1)); judge.answer = () => Promise.reject(new Refused(9));
+    const { code } = races.start(d.body); races.accept(code, take(judge.domain, d.id, d.link, friend)); races.answer(code, land(judge.domain, d.id, fast, friend)); await races.work(); expect(races.view(code)).toMatchObject({ state: 'over', checked: false, failed: true }); races.close();
+  });
+  it('rings only when there is something to do', async () => {
+    const judge = new Pretend(), clock = { t: 1_800_000_000_000 }, rings: number[] = [], races = new Races(open(':memory:'), judge, () => clock.t, { set: due => { rings.push(due); }, stop() {} }), d = dare(judge.domain, 1, slow, me); judge.down = true;
+    const { code } = races.start(d.body); races.accept(code, take(judge.domain, d.id, d.link, friend)); races.answer(code, land(judge.domain, d.id, fast, friend)); await races.work(1); expect(rings.at(-1)).toBeGreaterThan(clock.t); races.close();
   });
   it('plays on the very levels the contract has', () => {
     const kept = readFileSync('contract/data/jumps.txt', 'utf8').split('\n').filter(l => l.startsWith('L ')); expect(kept.length).toBe(RACES.length); RACES.forEach((l, k) => expect(level(makeCity(l)) === kept[k].slice(2), l.name).toBe(true));

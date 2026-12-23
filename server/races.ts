@@ -22,6 +22,10 @@ export interface View {
   code: string; id: string; level: number; state: 'open' | 'jumping' | 'over'; closes: number;
   a: { name: string; end: Ending }; b: { name: string; end: Ending | null } | null;
   winner: Winner; checked: boolean; proof: string | null;
+  /** What a signature in this race begins with. */
+  domain: string;
+  /** The referee turned something down for good, so there will be no word from it. */
+  failed: boolean;
 }
 /** A finished race, to be watched again. `txs` say where on Stellar the two jumps are; the copies here are only for when Stellar cannot be reached. */
 export interface Tape { code: string; id: string; level: number; winner: Winner; proof: string; txs: [string, string] | null; a: { name: string; rec: Recording }; b: { name: string; rec: Recording } }
@@ -31,6 +35,8 @@ const PAGE = 30, EXPLORER = 'https://stellar.expert/explorer/testnet/tx/';
 interface Row { code: string; id: string; contract: string; level: number; made: number; a_name: string; a_key: string; a_rec: string; a_end: string; nonce: string; invite: string; a_sig: string; b_name: string | null; b_key: string | null; b_try: string | null; b_at: number | null; link_sig: string | null; b_rec: string | null; b_end: string | null; b_sig: string | null; verdict: string | null; proof: string | null }
 type Kind = 'start' | 'accept' | 'answer' | 'check';
 interface Step { n: number; code: string; kind: Kind; tx: string | null; tries: number }
+/** Steps whose turn it is: a race's steps go one after the other, and a later one may be due long before the one it waits for has worked. */
+const READY = "state = 'waiting' AND NOT EXISTS (SELECT 1 FROM steps e WHERE e.code = s.code AND e.state = 'waiting' AND e.n < s.n AND e.kind != 'check')";
 class No extends Error { constructor(readonly status: number, message: string) { super(message); } }
 const need = <T,>(v: T | null | undefined | false | '', status: number, message: string): T => { if (v === null || v === undefined || v === false || v === '') throw new No(status, message); return v as T; };
 
@@ -51,7 +57,7 @@ export class Races {
   close() { this.closed = true; this.alarm?.stop(); if (!this.working) this.db.close(); }
   /** `proof` is the last race this referee finished, for anyone who wants to see one before they play. */
   rules() {
-    const last = this.last(); return { domain: hex(this.judge.domain), levels: RACES.length, proof: last ? EXPLORER + last.proof : null };
+    const last = this.last(); return { domain: hex(this.judge.domainOf(this.judge.contract)), levels: RACES.length, proof: last ? EXPLORER + last.proof : null };
   }
   private last() { return this.db.prepare(`SELECT * FROM races WHERE proof IS NOT NULL AND contract = ? AND b_end NOT LIKE '%"time":null%' ORDER BY made DESC LIMIT 1`).get(this.judge.contract) as unknown as Row | undefined; }
   /** Every race that can be watched, newest first, a page at a time: `before` is where the last page stopped. */
@@ -77,6 +83,7 @@ export class Races {
       code, id: r.id, level: r.level, state: b || gone || late ? 'over' : r.b_at !== null ? 'jumping' : 'open', closes: r.b_at !== null ? r.b_at + JUMP_WITHIN : r.made + OPEN_FOR,
       a: { name: r.a_name, end: a }, b: r.b_name ? { name: r.b_name, end: b } : null,
       winner: verdict ? verdict.winner : here, checked: !!verdict, proof: verdict && r.proof ? EXPLORER + r.proof : null,
+      domain: hex(this.judge.domainOf(r.contract)), failed: !verdict && !!this.db.prepare("SELECT 1 FROM steps WHERE code = ? AND state = 'failed'").get(code),
     };
   }
   /** Somebody lands, and dares a friend to beat it. */
@@ -84,7 +91,7 @@ export class Races {
     const level = q.level as number; if (!Number.isInteger(level) || level < 0 || level >= RACES.length) throw new No(422, 'No races on that level');
     const name = need(typeof q.name === 'string' && cleanName(q.name), 422, 'A race needs a name'), { nonce, invite, key, sig } = q;
     if (!isHex(nonce, 16) || !isHex(invite, 32) || !isHex(key, 32) || !isHex(sig, 64)) throw new No(400, 'Not signed');
-    const rec = need(readRecording(q.rec), 422, 'That jump does not add up'), message = startMessage(this.judge.domain, level, bytes(nonce), bytes(invite), pack(rec), bytes(key));
+    const rec = need(readRecording(q.rec), 422, 'That jump does not add up'), message = startMessage(this.judge.domainOf(this.judge.contract), level, bytes(nonce), bytes(invite), pack(rec), bytes(key));
     if (!signed(bytes(sig), message, bytes(key))) throw new No(403, 'Not signed');
     const id = hex(raceId(message)), had = this.db.prepare('SELECT code FROM races WHERE id = ?').get(id); if (had) return this.view(String(had.code)); // sent twice
     const { end } = settle(this.city(level), rec); if (end.time === null) throw new No(422, 'That jump does not add up');
@@ -98,14 +105,14 @@ export class Races {
     const name = need(typeof q.name === 'string' && cleanName(q.name), 422, 'A race needs a name'), give = () => ({ ...this.view(code), rec: JSON.parse(r.a_rec) as Recording });
     if (r.b_key === key && r.b_try === once && !r.b_end) return give(); // the answer got lost on the way; same try
     if (r.a_key === key) throw new No(409, 'yourself'); if (r.b_key) throw new No(409, r.b_key === key ? 'used' : 'taken'); if (this.view(code).state === 'over') throw new No(409, 'late');
-    if (!signed(bytes(sig), acceptMessage(this.judge.domain, bytes(r.id), bytes(key)), bytes(r.invite))) throw new No(403, 'link');
+    if (!signed(bytes(sig), acceptMessage(this.judge.domainOf(r.contract), bytes(r.id), bytes(key)), bytes(r.invite))) throw new No(403, 'link');
     this.db.prepare('UPDATE races SET b_name = ?, b_key = ?, b_try = ?, b_at = ?, link_sig = ? WHERE code = ?').run(name, key, once, this.now(), sig, code);
     this.todo(code, 'accept'); this.todo(code, 'check', CHECK_AFTER); return give();
   }
   /** The friend is down, one way or the other. */
   answer(code: string, q: Record<string, unknown>): View {
     const r = this.find(code), { sig } = q; if (!isHex(sig, 64)) throw new No(400, 'Not signed'); if (!r.b_key) throw new No(409, 'Not started');
-    const rec = need(readRecording(q.rec, true), 422, 'That jump does not add up'); if (!signed(bytes(sig), answerMessage(this.judge.domain, bytes(r.id), pack(rec)), bytes(r.b_key))) throw new No(403, 'Not signed');
+    const rec = need(readRecording(q.rec, true), 422, 'That jump does not add up'); if (!signed(bytes(sig), answerMessage(this.judge.domainOf(r.contract), bytes(r.id), pack(rec)), bytes(r.b_key))) throw new No(403, 'Not signed');
     if (r.b_end) return this.view(code); if (this.view(code).state === 'over') throw new No(409, 'late');
     const { end } = settle(this.city(r.level), rec);
     this.db.prepare('UPDATE races SET b_rec = ?, b_end = ?, b_sig = ? WHERE code = ?').run(JSON.stringify(rec), JSON.stringify(end), sig, code);
@@ -114,10 +121,10 @@ export class Races {
 
   // Telling the referee. One step at a time, kept on disk, so nothing is lost if this stops or Stellar cannot be reached.
   private todo(code: string, kind: Kind, wait = 0) { this.db.prepare('INSERT INTO steps (code, kind, due) VALUES (?, ?, ?)').run(code, kind, this.now() + wait); this.wake(); }
-  private next() { return this.db.prepare("SELECT n, code, kind, tx, tries FROM steps s WHERE state = 'waiting' AND due <= ? AND NOT EXISTS (SELECT 1 FROM steps e WHERE e.code = s.code AND e.state = 'waiting' AND e.n < s.n AND e.kind != 'check') ORDER BY due, n LIMIT 1").get(this.now()) as unknown as Step | undefined; }
+  private next() { return this.db.prepare(`SELECT n, code, kind, tx, tries FROM steps s WHERE ${READY} AND due <= ? ORDER BY due, n LIMIT 1`).get(this.now()) as unknown as Step | undefined; }
   private wake() {
     if (!this.alarm || this.working || this.closed) return;
-    const soon = this.db.prepare("SELECT MIN(due) AS due FROM steps WHERE state = 'waiting'").get()?.due; if (soon === null || soon === undefined) return;
+    const soon = this.db.prepare(`SELECT MIN(due) AS due FROM steps s WHERE ${READY}`).get()?.due; if (soon === null || soon === undefined) return;
     this.alarm.set(Number(soon), () => void this.work());
   }
   /** Does what is due, or only the first few steps of it. */
@@ -145,7 +152,7 @@ export class Races {
     } catch (e) {
       const why = String((e as Error)?.message ?? e).slice(0, 300), tries = s.tries + 1;
       if (e instanceof Refused || tries >= 60) { end('failed', why); console.error(`Race ${s.code}: the referee did not take "${s.kind}": ${why}`); }
-      else this.db.prepare('UPDATE steps SET tries = ?, due = ?, error = ? WHERE n = ?').run(tries, this.now() + Math.min(5 * MINUTE, 3000 * 2 ** tries), why, s.n);
+      else { console.warn(`Race ${s.code}: "${s.kind}" did not work, try ${tries}: ${why}`); this.db.prepare('UPDATE steps SET tries = ?, due = ?, error = ? WHERE n = ?').run(tries, this.now() + Math.min(5 * MINUTE, 3000 * 2 ** tries), why, s.n); }
     }
   }
   private verdict(code: string, winner: Winner, tx: string | null) {

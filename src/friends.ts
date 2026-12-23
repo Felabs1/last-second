@@ -60,14 +60,14 @@ export async function dare(level: number, name: string, full: Recording): Promis
   if (got.ok) remember({ code: got.data.code, secret, me: 'a', seen: true, over: false }); return got;
 }
 /** Uses up your one try, and gets the jump you are up against. */
-export async function accept(code: string, secret: string, name: string, id: string): Promise<Reply<View & { rec: Recording }>> {
-  const r = await rules(); if (!r) return { ok: false, why: 'offline' }; const key = secretKey(), me = publicKey(key);
-  const got = await ask<View & { rec: Recording }>(`/${code}/accept`, { name, key: hex(me), try: once, sig: hex(sign(acceptMessage(bytes(r.domain), bytes(id), me), inviteKey(secret))) }, 4);
+export async function accept(code: string, secret: string, name: string, id: string, domain: string): Promise<Reply<View & { rec: Recording }>> {
+  const key = secretKey(), me = publicKey(key);
+  const got = await ask<View & { rec: Recording }>(`/${code}/accept`, { name, key: hex(me), try: once, sig: hex(sign(acceptMessage(bytes(domain), bytes(id), me), inviteKey(secret))) }, 4);
   if (got.ok) remember({ code, secret, me: 'b', seen: true, over: false, tried: true }); return got;
 }
 /** Kept on the device until the server has it, so a lost connection does not lose your jump. */
-export async function answer(code: string, id: string, rec: Recording) {
-  const r = await rules(), sig = r && hex(sign(answerMessage(bytes(r.domain), bytes(id), pack(rec)), secretKey()));
+export async function answer(code: string, id: string, rec: Recording, domain?: string) {
+  if (!domain) { const r = await look(code, 3); if (r.ok) domain = r.data.domain; } const sig = domain && hex(sign(answerMessage(bytes(domain), bytes(id), pack(rec)), secretKey()));
   write('landed', [...read('landed', [] as Landed[]).filter(q => q.code !== code), { code, id, rec }]); return sig ? post({ code, id, rec }, sig) : { ok: false as const, why: 'offline' };
 }
 interface Landed { code: string; id: string; rec: Recording }

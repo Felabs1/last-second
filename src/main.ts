@@ -203,9 +203,9 @@ function panel(o: { title: string; text?: string; note?: string; name?: boolean;
 }
 /** The referee's word, once it is in. */
 function proof(id: string, v: friends.View | null, trouble = '') {
-  const p = $(id); p.hidden = !v || v.state !== 'over' || !v.b; if (p.hidden) return;
+  const p = $(id), failed = !!v?.failed; p.hidden = !v || v.state !== 'over' || !v.b; if (p.hidden) return; if (failed) trouble = 'The referee could not judge this one, so this is only what the game saw. Race again to settle it.';
   const done = v!.checked, title = document.createElement('b'), text = document.createElement('span'); p.classList.toggle('done', done); p.classList.toggle('stuck', !!trouble);
-  title.textContent = trouble ? 'Not checked yet' : done ? 'Confirmed on Stellar' : 'The referee is replaying both jumps';
+  title.textContent = failed ? 'Not confirmed' : trouble ? 'Not checked yet' : done ? 'Confirmed on Stellar' : 'The referee is replaying both jumps';
   text.textContent = trouble || (!done ? 'It runs on Stellar. This takes a few seconds.' : v!.b!.end ? 'The referee replayed both jumps. Nobody can fake a time, not even us.' : 'The time ran out, so the referee closed the race.');
   p.replaceChildren(document.createElement('i'), title, text);
   if (v!.proof) {
@@ -241,7 +241,7 @@ const where = (v: { level: number }) => { const n = RACE_LEVELS[v.level]; return
 function outcome(v: friends.View, me: 'a' | 'b') {
   if (v.state === 'over') friends.update(v.code, { seen: true, over: v.checked || !v.b });
   panel({ title: friends.story(v, me), text: v.state === 'jumping' ? me === 'a' ? 'The result will show here.' : `If you do not land within ${left(v.closes)}, ${v.a.name} wins.` : where(v), view: v, me, go: v.state === 'over' && mine.unlocked(RACE_LEVELS[v.level]) ? ['Jump here', () => play(RACE_LEVELS[v.level])] : undefined });
-  if (v.state === 'jumping' || v.state === 'over' && v.b && !v.checked) watch(v.code, n => { if (n.state === v.state && n.checked === v.checked) return false; outcome(n, me); return true; });
+  if (v.state === 'jumping' || v.state === 'over' && v.b && !v.checked && !v.failed) watch(v.code, n => { if (n.state === v.state && n.checked === v.checked && n.failed === v.failed) return false; outcome(n, me); return true; });
 }
 
 /** What you see when a friend's link brings you here. */
@@ -254,15 +254,15 @@ function goRace() {
 }
 let asking = false;
 async function useTry() {
-  const d = duel; if (!d || asking) return; asking = true; const r = await friends.accept(d.view.code, d.secret, lastName(), d.view.id); asking = false; if (duel !== d) return;
+  const d = duel; if (!d || asking) return; asking = true; const r = await friends.accept(d.view.code, d.secret, lastName(), d.view.id, d.view.domain); asking = false; if (duel !== d) return;
   if (r.ok) { d.rec = r.data.rec; d.view = r.data; jump(); return; }
   d.going = false; setRacing(false); if (r.why === 'offline') dareScreen(d.view, why(r.why)); else { duel = null; panel({ title: why(r.why) }); }
 }
 function duelResult(d: NonNullable<typeof duel>) {
   const full = structuredClone(sim.rec), s = settle(city, full), code = d.view.code, them = d.view.a.name; decided = true; raceResult(s.end); if (s.end.time !== null && finalTime(s.end) === finalTime(d.view.a.end)) $('verdict').textContent = `You and ${them} tied.`;
   const wait: friends.View = { ...d.view, state: 'over', b: { name: lastName(), end: s.end }, checked: false }; proof('proof', wait);
-  const seen = (v: friends.View) => { if (!v.b?.end) return false; proof('proof', v); if (v.checked) friends.update(code, { over: true }); const won = v.winner === 'b', here = finalTime(s.end) < finalTime(d.view.a.end); if (v.checked && v.winner !== 'tie' && won !== here) $('verdict').textContent = won ? 'The referee gave it to you.' : `The referee gave it to ${them}.`; return v.checked; };
-  void friends.answer(code, d.view.id, trim(full, s.ticks)).then(r => { if (screen !== 'result' || duel !== d) return; if (r.ok) seen(r.data); if (r.ok || r.why === 'offline') watch(code, seen); if (!r.ok) proof('proof', wait, r.why === 'offline' ? 'No connection. Your jump is saved, and is sent as soon as you are back.' : why(r.why)); });
+  const seen = (v: friends.View) => { if (!v.b?.end) return false; proof('proof', v); if (v.checked) friends.update(code, { over: true }); const won = v.winner === 'b', here = finalTime(s.end) < finalTime(d.view.a.end); if (v.checked && v.winner !== 'tie' && won !== here) $('verdict').textContent = won ? 'The referee gave it to you.' : `The referee gave it to ${them}.`; return v.checked || v.failed; };
+  void friends.answer(code, d.view.id, trim(full, s.ticks), d.view.domain).then(r => { if (screen !== 'result' || duel !== d) return; if (r.ok) seen(r.data); if (r.ok || r.why === 'offline') watch(code, seen); if (!r.ok) proof('proof', wait, r.why === 'offline' ? 'No connection. Your jump is saved, and is sent as soon as you are back.' : why(r.why)); });
 }
 
 /** Opens a race from a link or from the list. */

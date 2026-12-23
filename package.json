@@ -1,0 +1,37 @@
+{
+  "name": "last-second",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build && vite build --ssr server/index.ts --outDir dist-server",
+    "online": "npm run build && wrangler deploy",
+    "start": "node dist-server/index.js",
+    "test": "vitest run --testTimeout 30000",
+    "check": "vite build --logLevel error --ssr tools/check.ts --outDir node_modules/.check && node node_modules/.check/check.js",
+    "race": "vite build --logLevel error --ssr tools/race.ts --outDir node_modules/.race && node node_modules/.race/race.js"
+  },
+  "dependencies": {
+    "@babylonjs/core": "^9.40.0",
+    "@babylonjs/loaders": "^9.40.0",
+    "@fontsource/kanit": "^5.3.1",
+    "@noble/curves": "^2.5.2",
+    "@noble/hashes": "^2.5.1",
+    "@stellar/stellar-sdk": "^17.5.0",
+    "qrcode-generator": "^2.0.4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
+  },
+  "overrides": {
+    "axios": "^1.23.0"
+  }
+}

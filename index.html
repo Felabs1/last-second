@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0726">
+  <meta name="description" content="Jump out of a plane. Pull your parachute as late as you dare.">
+  <title>Last Second</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M3 14a13 11 0 0 1 26 0z' fill='%23ff5a1f'/><path d='M3 14l13 15 13-15' fill='none' stroke='%23222' stroke-width='2'/></svg>">
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body data-screen="door">
+  <canvas id="view" aria-label="Last Second, a skydiving game" tabindex="0"></canvas>
+  <div id="edge" aria-hidden="true"></div>
+  <div id="black" aria-hidden="true"></div>
+
+  <div id="art" aria-hidden="true"><img class="sky" src="/ui/hero.webp" alt=""><img class="flyer b" src="/ui/hero_b.webp" alt=""><img class="flyer a" src="/ui/hero_a.webp" alt=""></div>
+
+  <div id="hud" aria-hidden="true">
+    <div id="alt"><span id="altN">820</span><small>m</small></div>
+    <div id="spd"><span id="spdN">0</span> km/h</div>
+    <div id="pts"></div>
+    <div id="below"></div>
+    <div id="gust"><span id="arrow">↑</span> Wind</div>
+  </div>
+  <div id="rank" aria-hidden="true"><span id="rankN"></span><span id="news"></span></div>
+  <div id="tags" aria-hidden="true"></div>
+  <p id="rule">Fastest one down wins. Land on the target to take up to 3 seconds off.</p>
+  <div id="pop" aria-hidden="true"></div>
+
+  <section id="door">
+    <header>
+      <button id="rankCard" type="button" aria-label="Your rank"><b id="rankName"></b><span class="stars"><i class="on"></i></span><span id="rankStars"></span></button>
+      <nav><button id="toLocker" class="pill" type="button">Locker</button><button id="scores" class="pill" type="button">Scores</button><button id="toHelp" class="pill" type="button">How to play</button></nav>
+    </header>
+    <div id="front">
+      <h1 aria-label="Last Second"><span data-t="Last" aria-hidden="true">Last</span><span data-t="Second" aria-hidden="true">Second</span></h1>
+      <p id="tag">Pull your parachute as late as you dare.</p>
+      <button id="jump" class="cta" type="button"><b>Jump</b><span id="jumpN"></span></button>
+      <p id="trouble" role="alert" hidden>Part of the game did not download. Check your connection, then try again.</p>
+      <div id="toward" class="toward"></div>
+    </div>
+    <div id="cards">
+      <button id="toMap" class="card blue" type="button"><img src="/ui/card_map.webp" alt=""><b>Levels</b><span>A thousand to clear, easy to hard.</span></button>
+      <button id="toDaily" class="card orange" type="button"><img src="/ui/card_daily.webp" alt=""><b>Daily jump</b><span id="dailyText"></span></button>
+      <button id="friends" class="card pink" type="button"><img src="/ui/card_friend.webp" alt=""><em class="seal">Judged on Stellar</em><b>Race a friend</b><span id="friendText">Send a link. They get one try to beat you.</span></button>
+      <button id="race" class="card green" type="button"><img src="/ui/card_bots.webp" alt=""><b>Race bots</b><span>Three rivals. First one down wins.</span></button>
+    </div>
+  </section>
+
+  <section id="map">
+    <div id="ground" aria-hidden="true"></div>
+    <header><button class="pill home" type="button">Home</button><button id="mhere" class="pill" type="button">My level</button></header>
+    <div id="stage"><button id="mprev" class="round" type="button" aria-label="Stage before"></button><div><h2 id="sname"></h2><p><span id="sinfo"></span> <span class="stars"><i class="on"></i></span><span id="sstars"></span> of 30</p></div><button id="mnext" class="round" type="button" aria-label="Next stage"></button></div>
+    <div id="path"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path id="trail"/><path id="flown"/></svg><div id="nodes" role="group" aria-label="Choose a level"></div></div>
+    <aside>
+      <div class="named"><h3 id="iname"></h3><p id="inick"></p></div>
+      <ul id="istars" class="aims"></ul>
+      <p id="itext"></p><p id="ibest"></p>
+      <button id="iplay" class="cta violet" type="button"><b>Jump</b></button>
+      <div class="row"><button id="ibots" class="pill" type="button">Race bots</button><button id="iscores" class="pill" type="button">Scores</button></div>
+      <div id="prize" class="toward"></div>
+    </aside>
+  </section>
+
+  <section id="load"><h2 id="loadName"></h2><ul id="loadStars" class="aims"></ul><p id="loadText"></p><div class="bar wait"><i></i></div></section>
+
+  <section id="locker" class="sheet">
+    <header><button class="pill home" type="button">Home</button></header>
+    <div class="glass"><h2>Locker</h2><p id="lrank"></p><h3>Parachutes</h3><div id="chutes" class="shelf"></div><h3>Suits</h3><div id="suits" class="shelf"></div></div>
+  </section>
+
+  <section id="help" class="sheet">
+    <header><button class="pill home" type="button">Home</button></header>
+    <div class="glass"><h2>How to play</h2>
+      <p>You fall, you steer through the gaps, and you open your parachute as close to the ground as you dare.</p>
+      <dl class="touch"><dt>Steer</dt><dd>Drag anywhere</dd><dt>Open your parachute</dt><dd>Tap PULL</dd><dt>Dive faster</dt><dd>Hold a second finger</dd><dt>Do a trick</dt><dd>Flick a second finger</dd></dl>
+      <dl class="mouse"><dt>Steer</dt><dd>Mouse, arrow keys or WASD</dd><dt>Open your parachute</dt><dd>Click or press Space</dd><dt>Dive faster</dt><dd>Hold Shift</dd><dt>Do a trick</dt><dd>Q, E, R or F</dd></dl>
+      <h3>Three stars on every level</h3><ul class="aims"><li class="on"><i></i><span>Open lower than the level asks. This one opens the next level.</span></li><li class="on"><i></i><span>Open twice as low as that.</span></li><li class="on"><i></i><span>Come down on the target.</span></li></ul>
+    </div>
+  </section>
+
+  <div id="coach" aria-live="polite"><span id="say"></span><i id="way" hidden></i></div>
+
+  <button id="pull" type="button">PULL</button>
+
+  <section id="result" aria-live="polite">
+    <p id="verdict"></p>
+    <p id="metres"></p>
+    <ul id="won" class="aims three" hidden></ul>
+    <p id="detail"></p>
+    <div id="gift" class="toward" hidden></div>
+    <ol id="finish" class="list" hidden></ol>
+    <div id="proof" class="judge" hidden></div>
+    <p id="goal"></p>
+    <div id="toward2" class="toward" hidden></div>
+    <div class="row"><button id="next" class="cta" type="button" hidden><b>Next level</b></button><button id="again" class="cta" type="button"><b id="againText">Jump again</b></button><button id="dare" class="cta" type="button" hidden><b id="dareText">Race a friend</b></button></div>
+    <div class="row"><button id="skip" class="pill" type="button" hidden>Skip this level</button><button id="save" class="pill" type="button" hidden>Save my score</button><button id="menu" class="pill" type="button">Levels</button><button class="pill home" type="button">Home</button></div>
+    <form id="sign" hidden><input id="name" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" placeholder="Your name" aria-label="Your name"><button class="pill" type="submit">Save</button></form>
+  </section>
+
+  <section id="board" class="sheet" aria-live="polite">
+    <header><button class="pill home" type="button">Home</button></header>
+    <div class="glass"><h2 id="btitle"></h2>
+    <div class="row" id="btabs"><button id="bday" class="pill" type="button">Today's jump</button><button id="blevel" class="pill" type="button"></button></div>
+    <ol id="rows" class="list"></ol>
+    <p id="bnote"></p>
+    <button id="bjump" class="cta" type="button"><b>Jump</b></button></div>
+  </section>
+
+  <section id="friend" class="sheet" aria-live="polite">
+    <header><button id="fback" class="pill" type="button">Home</button></header>
+    <div class="glass"><h2 id="ftitle"></h2>
+    <p id="ftext"></p>
+    <div id="fplaces" class="row" role="group" aria-label="Where to race" hidden><button class="pill" type="button" data-place="city">City</button><button class="pill" type="button" data-place="canyon">Canyon</button><button class="pill" type="button" data-place="sea">Sea</button></div>
+    <div id="qr" hidden></div>
+    <ol id="frows" class="list" hidden></ol>
+    <div id="fproof" class="judge" hidden></div>
+    <div id="fhow" hidden>
+      <p class="how touch">Drag to steer. Hold a second finger to dive. Tap PULL to open your parachute, as late as you dare.</p>
+      <p class="how mouse">Steer with the mouse or arrow keys. Hold Shift to dive. Click or press Space to open your parachute, as late as you dare.</p>
+    </div>
+    <form id="fsign" hidden><label for="fname">Your name</label><input id="fname" maxlength="12" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="go"></form>
+    <div class="row"><button id="fgo" class="cta" type="button">Share</button><button id="falso" class="cta violet" type="button">Copy link</button></div>
+    <p id="fnote"></p>
+    <div id="fwhy" hidden>
+      <h3>Who decides? A referee on Stellar</h3>
+      <ol><li>Your jump goes to Stellar, and nobody can change it after that.</li><li>The referee replays both jumps, move by move.</li><li>It names the winner in public, so nobody can fake a time. Not even us.</li></ol>
+      <div id="fseen" class="row" hidden><button id="fwatch" class="pill" type="button">Watch a finished race</button><button id="fraces" class="pill" type="button">All races</button><a id="fopen" class="pill" target="_blank" rel="noopener">See it on Stellar</a></div>
+    </div></div>
+  </section>
+
+  <section id="film" aria-live="polite">
+    <header><button id="fmback" class="pill" type="button">Close</button></header>
+    <div id="fmend" hidden><p id="fmtitle"></p><ol id="fmrows" class="list"></ol><div class="row"><button id="fmagain" class="cta" type="button"><b>Watch again</b></button></div></div>
+    <div class="row"><button id="fmwho" class="pill" type="button"></button></div>
+    <p id="fmfrom"></p>
+  </section>
+
+  <button id="mute" type="button" aria-pressed="false" aria-label="Turn sound off"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="waves" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="off" d="m16 9.5 5 5m0-5-5 5"/></svg></button>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

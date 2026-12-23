@@ -1,0 +1,20 @@
+[package]
+name = "referee"
+version = "0.1.0"
+edition = "2021"
+[lib]
+crate-type = ["cdylib", "rlib"]
+[dependencies]
+soroban-sdk = { version = "30.0.0", features = ["alloc"] }
+[dev-dependencies]
+soroban-sdk = { version = "30.0.0", features = ["testutils"] }
+ed25519-dalek = "2"
+sha2 = "0.10"
+[profile.release]
+opt-level = 3
+overflow-checks = true
+debug = 0
+strip = "symbols"
+panic = "abort"
+codegen-units = 1
+lto = true

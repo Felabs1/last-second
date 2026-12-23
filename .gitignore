@@ -1,0 +1,11 @@
+node_modules
+dist
+dist-server
+.wrangler
+/data
+assets-raw
+.env*
+.DS_Store
+before-after.jpg
+character-choices.png
+.claude

@@ -4,7 +4,7 @@ Jump out of a plane, dive through a city, a desert canyon or rock towers in the 
 
 **Play it: https://lastsecond.felabs.dev**
 
-**Status: playable.** Yellow rings mark the way through; anything solid kills you. You can race bots, and dare a friend with a link: a smart contract on Stellar replays both jumps and names the winner. Not in yet: offline install.
+**Status: playable.** Yellow rings mark the way through; anything solid kills you. You can race the computer, and dare a friend with a link: a smart contract on Stellar replays both jumps and names the winner. Not in yet: offline install.
 
 ## See the Stellar part in three minutes
 You do not need a friend, a wallet or an account.
@@ -70,7 +70,7 @@ Each level has three stars: open your parachute below the height it asks for (th
 **Daily Jump:** a new place, weather and wind every day, taking turns between city, canyon and sea, the same for everyone. It changes at midnight UTC.
 
 ## Racing
-Press Race bots on the first screen, or on any level you have opened. You jump with three bots, and the fastest one down alive wins, so dive long and open late. Landing on the target takes 3, 2 or 1 seconds off your time, if you opened below 36 m. The bots fly the same physics as you, see late, aim wide and can crash. A rival is only a list of recorded moves (`src/race.ts`).
+Press Race the computer on the first screen, or on any level you have opened. You jump with three computer rivals, and the fastest one down alive wins, so dive long and open late. Landing on the target takes 3, 2 or 1 seconds off your time, if you opened below 36 m. They fly the same physics as you, see late, aim wide and can crash. A rival is only a list of recorded moves (`src/race.ts`).
 
 ### Racing a friend
 Press Race a friend. Pick the city, the canyon or the sea. You jump first; land alive and press Make the link. You get a link and a code to scan. Whoever opens it first gets one try, falling next to your recorded jump, within a day. The same seconds come off for the target. Quitting halfway loses. Nobody needs a wallet, an account or coins.
